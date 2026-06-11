@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <title>Family Trust - Portal</title>
+    <style>
+        :root { --bg-color: #fdf6f0; --card-bg: #ffffff; --text-main: #5c636e; --primary: #a8dadc; --accent: #f19fa2; --border: #e9ecef; }
+        body { font-family: 'Segoe UI', sans-serif; background-color: var(--bg-color); color: var(--text-main); margin: 0; padding: 40px; }
+        .dashboard { max-width: 1100px; margin: auto; background: var(--card-bg); padding: 25px; border-radius: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .tabs { margin-bottom: 20px; }
+        .tab-btn { background: #f8f9fa; border: none; padding: 10px 20px; border-radius: 10px; cursor: pointer; color: var(--text-main); margin-right: 5px; }
+        .tab-btn.active { background: var(--primary); color: white; }
+        .action-btn { background: var(--accent); border: none; padding: 8px 15px; border-radius: 8px; color: white; cursor: pointer; }
+        .hidden { display: none !important; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { padding: 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    </style>
+</head>
+<body>
+
+<div id="auth-section" class="dashboard" style="max-width: 400px; text-align: center;">
+    <h2 id="auth-title" style="color: var(--accent);">Login</h2>
+    <input type="text" id="username" placeholder="Username" style="width: 90%; padding: 12px; margin: 10px 0; border: 1px solid var(--border); border-radius: 10px;">
+    <input type="password" id="password" placeholder="Password" style="width: 90%; padding: 12px; margin: 10px 0; border: 1px solid var(--border); border-radius: 10px;">
+    <button class="action-btn" onclick="handleAuth()" style="width: 95%; padding: 12px; margin-top: 10px;">Submit</button>
+    <p style="cursor:pointer; color: var(--primary); font-size: 0.9em;" onclick="toggleAuth()">Switch Mode</p>
+</div>
+
+<div id="dashboard-section" class="dashboard hidden">
+    <div class="tabs">
+        <button class="tab-btn" onclick="switchTab('installments')">Installments</button>
+        <button class="tab-btn" onclick="switchTab('loans')">Loans</button>
+        <button class="tab-btn" onclick="payMembership()">Pay Membership ($600)</button>
+    </div>
+    <table>
+        <thead><tr id="table-head"></tr></thead>
+        <tbody id="table-body"></tbody>
+    </table>
+</div>
+
+<script>
+const baseApi = 'http://127.0.0.1:8000/api/';
+let isLogin = true;
+let isAdmin = false;
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+async function secureFetch(url, options = {}) {
+    options.headers = {
+        'X-CSRFToken': getCookie('csrftoken'),
+        'Content-Type': 'application/json',
+        ...options.headers
+    };
+    return await fetch(url, options);
+}
+
+function toggleAuth() {
+    isLogin = !isLogin;
+    document.getElementById('auth-title').innerText = isLogin ? 'Login' : 'Register';
+}
+
+async function payMembership() {
+    if (!confirm("Confirm payment of $600?")) return;
+    const res = await secureFetch(`${baseApi}pay-membership/`, { method: 'POST' });
+    const data = await res.json();
+    alert(res.ok ? "Payment successful!" : "Failed: " + data.error);
+}
+
+async function handleAuth() {
+    const username = document.getElementById('username').value;
+    const password = document.getElementById('password').value;
+    const endpoint = isLogin ? 'login/' : 'register/';
+
+    try {
+        const res = await fetch(`${baseApi}${endpoint}`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+            body: JSON.stringify({username, password})
+        });
+
+        if (res.ok) {
+            if (isLogin) {
+                const data = await res.json();
+                isAdmin = data.is_admin || false;
+                document.getElementById('auth-section').classList.add('hidden');
+                document.getElementById('dashboard-section').classList.remove('hidden');
+                switchTab('installments');
+            } else {
+                alert("Account created!");
+                toggleAuth();
+            }
+        } else {
+            alert("Action failed.");
+        }
+    } catch (e) { alert("Connection error."); }
+}
+
+async function approveLoan(id) {
+    const res = await secureFetch(`${baseApi}loans/${id}/approve/`, { method: 'POST' });
+    if (res.ok) loadLoans(); else alert("Failed!");
+}
+
+async function payInstallment(id) {
+    const res = await secureFetch(`${baseApi}installments/${id}/pay/`, { method: 'POST' });
+    if (res.ok) loadInstallments(); else alert("Failed!");
+}
+
+async function loadLoans() {
+    const res = await secureFetch(`${baseApi}loans/`, { method: 'GET' });
+    const data = await res.json();
+    document.getElementById('table-head').innerHTML = `<th>ID</th><th>Amount</th><th>Status</th><th>Action</th>`;
+    document.getElementById('table-body').innerHTML = data.map(l => `<tr>
+        <td>#${l.id}</td><td>$${l.amount}</td><td>${l.is_approved ? 'Approved' : 'Pending'}</td>
+        <td>${!l.is_approved && isAdmin ? `<button class="action-btn" onclick="approveLoan(${l.id})">Approve</button>` : 'N/A'}</td>
+    </tr>`).join('');
+}
+
+async function loadInstallments() {
+    const res = await secureFetch(`${baseApi}installments/`, { method: 'GET' });
+    const data = await res.json();
+    document.getElementById('table-head').innerHTML = `<th>Loan ID</th><th>Amount</th><th>Status</th><th>Action</th>`;
+    document.getElementById('table-body').innerHTML = data.map(i => `<tr>
+        <td>#${i.loan}</td><td>$${i.amount}</td><td>${i.is_paid ? 'Paid' : 'Pending'}</td>
+        <td>${!i.is_paid ? `<button class="action-btn" onclick="payInstallment(${i.id})">Pay</button>` : 'Done'}</td>
+    </tr>`).join('');
+}
+
+function switchTab(tab) {
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+    event.target.classList.add('active');
+    if (tab === 'installments') loadInstallments();
+    else if (tab === 'loans') loadLoans();
+}
+</script>
+</body>
+</html>
