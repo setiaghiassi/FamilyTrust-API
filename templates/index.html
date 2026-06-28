@@ -1,149 +1,152 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en" dir="ltr">
 <head>
     <meta charset="UTF-8">
-    <title>Family Trust - Portal</title>
-    <style>
-        :root { --bg-color: #fdf6f0; --card-bg: #ffffff; --text-main: #5c636e; --primary: #a8dadc; --accent: #f19fa2; --border: #e9ecef; }
-        body { font-family: 'Segoe UI', sans-serif; background-color: var(--bg-color); color: var(--text-main); margin: 0; padding: 40px; }
-        .dashboard { max-width: 1100px; margin: auto; background: var(--card-bg); padding: 25px; border-radius: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
-        .tabs { margin-bottom: 20px; }
-        .tab-btn { background: #f8f9fa; border: none; padding: 10px 20px; border-radius: 10px; cursor: pointer; color: var(--text-main); margin-right: 5px; }
-        .tab-btn.active { background: var(--primary); color: white; }
-        .action-btn { background: var(--accent); border: none; padding: 8px 15px; border-radius: 8px; color: white; cursor: pointer; }
-        .hidden { display: none !important; }
-        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-        th, td { padding: 12px; border-bottom: 1px solid var(--border); text-align: left; }
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Family Trust Portal</title>
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body>
 
-<div id="auth-section" class="dashboard" style="max-width: 400px; text-align: center;">
-    <h2 id="auth-title" style="color: var(--accent);">Login</h2>
-    <input type="text" id="username" placeholder="Username" style="width: 90%; padding: 12px; margin: 10px 0; border: 1px solid var(--border); border-radius: 10px;">
-    <input type="password" id="password" placeholder="Password" style="width: 90%; padding: 12px; margin: 10px 0; border: 1px solid var(--border); border-radius: 10px;">
-    <button class="action-btn" onclick="handleAuth()" style="width: 95%; padding: 12px; margin-top: 10px;">Submit</button>
-    <p style="cursor:pointer; color: var(--primary); font-size: 0.9em;" onclick="toggleAuth()">Switch Mode</p>
-</div>
-
-<div id="dashboard-section" class="dashboard hidden">
-    <div class="tabs">
-        <button class="tab-btn" onclick="switchTab('installments')">Installments</button>
-        <button class="tab-btn" onclick="switchTab('loans')">Loans</button>
-        <button class="tab-btn" onclick="payMembership()">Pay Membership ($600)</button>
+<section id="auth-section" class="auth-container">
+    <div class="auth-card">
+        <h1 id="auth-title" data-mode="login">Welcome Back</h1>
+        <p class="subtitle">Manage funds, loans, and membership in one place.</p>
+        <div id="auth-error" class="error-msg hidden"></div>
+        <form id="auth-form">
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" required autocomplete="username">
+            </div>
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" required autocomplete="current-password">
+            </div>
+            <button type="submit" class="btn btn-primary" id="auth-submit">Login</button>
+        </form>
+        <button type="button" class="link-btn" id="toggle-auth">Need an account? Register</button>
     </div>
-    <table>
-        <thead><tr id="table-head"></tr></thead>
-        <tbody id="table-body"></tbody>
-    </table>
+</section>
+
+<section id="dashboard-section" class="hidden">
+    <header class="app-header">
+        <h1>Family Trust</h1>
+        <div class="header-actions">
+            <span class="user-badge">Hello, <strong id="user-display"></strong></span>
+            <span id="admin-badge" class="badge badge-warning hidden">Admin</span>
+            <button class="btn btn-sm btn-secondary" id="logout-btn">Logout</button>
+        </div>
+    </header>
+
+    <main class="main-content">
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="label">Total Balance</div>
+                <div class="value" id="stat-balance">—</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Pending Loans</div>
+                <div class="value warning" id="stat-loans">—</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Pending Installments</div>
+                <div class="value warning" id="stat-installments">—</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Membership</div>
+                <div class="value" id="membership-status">—</div>
+                <button class="btn btn-sm btn-accent" id="pay-membership-btn" style="margin-top:12px">Pay Membership</button>
+            </div>
+        </div>
+
+        <div class="tabs">
+            <button class="tab-btn active" data-tab="funds">Funds</button>
+            <button class="tab-btn" data-tab="loans">Loans</button>
+            <button class="tab-btn" data-tab="installments">Installments</button>
+            <button class="tab-btn" data-tab="transactions">Transactions</button>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">
+                <h2 id="panel-title">Funds</h2>
+                <div>
+                    <button class="btn btn-sm btn-secondary" onclick="openCreateFundModal()">+ New Fund</button>
+                    <button class="btn btn-sm btn-primary" onclick="openCreateLoanModal()">+ Request Loan</button>
+                </div>
+            </div>
+            <div id="panel-content">
+                <div class="empty-state">Loading...</div>
+            </div>
+        </div>
+    </main>
+</section>
+
+<!-- Deposit Modal -->
+<div id="deposit-modal" class="modal-overlay hidden">
+    <div class="modal">
+        <h3>Deposit to Fund</h3>
+        <form id="deposit-form">
+            <input type="hidden" id="deposit-fund-id">
+            <div>
+                <label for="deposit-amount">Amount</label>
+                <input type="number" id="deposit-amount" step="0.01" min="0.01" required>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="closeDepositModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Deposit</button>
+            </div>
+        </form>
+    </div>
 </div>
 
-<script>
-const baseApi = 'http://127.0.0.1:8000/api/';
-let isLogin = true;
-let isAdmin = false;
+<!-- Create Fund Modal -->
+<div id="create-fund-modal" class="modal-overlay hidden">
+    <div class="modal">
+        <h3>Create Fund</h3>
+        <form id="create-fund-form">
+            <div class="form-group">
+                <label for="fund-title">Fund Title</label>
+                <input type="text" id="fund-title" required>
+            </div>
+            <div class="form-group">
+                <label>
+                    <input type="checkbox" id="fund-shared"> Shared family fund
+                </label>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="closeCreateFundModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Create</button>
+            </div>
+        </form>
+    </div>
+</div>
 
-function getCookie(name) {
-    let cookieValue = null;
-    if (document.cookie && document.cookie !== '') {
-        const cookies = document.cookie.split(';');
-        for (let i = 0; i < cookies.length; i++) {
-            const cookie = cookies[i].trim();
-            if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                break;
-            }
-        }
-    }
-    return cookieValue;
-}
+<!-- Create Loan Modal -->
+<div id="create-loan-modal" class="modal-overlay hidden">
+    <div class="modal">
+        <h3>Request Loan</h3>
+        <form id="create-loan-form">
+            <div class="form-group">
+                <label for="loan-fund">Fund</label>
+                <select id="loan-fund" required style="width:100%;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:12px;color:var(--text)"></select>
+            </div>
+            <div class="form-group">
+                <label for="loan-amount">Amount</label>
+                <input type="number" id="loan-amount" step="0.01" min="0.01" required>
+            </div>
+            <div class="form-group">
+                <label for="loan-term">Term (months)</label>
+                <input type="number" id="loan-term" min="1" max="120" value="12" required>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="closeCreateLoanModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Submit Request</button>
+            </div>
+        </form>
+    </div>
+</div>
 
-async function secureFetch(url, options = {}) {
-    options.headers = {
-        'X-CSRFToken': getCookie('csrftoken'),
-        'Content-Type': 'application/json',
-        ...options.headers
-    };
-    return await fetch(url, options);
-}
-
-function toggleAuth() {
-    isLogin = !isLogin;
-    document.getElementById('auth-title').innerText = isLogin ? 'Login' : 'Register';
-}
-
-async function payMembership() {
-    if (!confirm("Confirm payment of $600?")) return;
-    const res = await secureFetch(`${baseApi}pay-membership/`, { method: 'POST' });
-    const data = await res.json();
-    alert(res.ok ? "Payment successful!" : "Failed: " + data.error);
-}
-
-async function handleAuth() {
-    const username = document.getElementById('username').value;
-    const password = document.getElementById('password').value;
-    const endpoint = isLogin ? 'login/' : 'register/';
-
-    try {
-        const res = await fetch(`${baseApi}${endpoint}`, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
-            body: JSON.stringify({username, password})
-        });
-
-        if (res.ok) {
-            if (isLogin) {
-                const data = await res.json();
-                isAdmin = data.is_admin || false;
-                document.getElementById('auth-section').classList.add('hidden');
-                document.getElementById('dashboard-section').classList.remove('hidden');
-                switchTab('installments');
-            } else {
-                alert("Account created!");
-                toggleAuth();
-            }
-        } else {
-            alert("Action failed.");
-        }
-    } catch (e) { alert("Connection error."); }
-}
-
-async function approveLoan(id) {
-    const res = await secureFetch(`${baseApi}loans/${id}/approve/`, { method: 'POST' });
-    if (res.ok) loadLoans(); else alert("Failed!");
-}
-
-async function payInstallment(id) {
-    const res = await secureFetch(`${baseApi}installments/${id}/pay/`, { method: 'POST' });
-    if (res.ok) loadInstallments(); else alert("Failed!");
-}
-
-async function loadLoans() {
-    const res = await secureFetch(`${baseApi}loans/`, { method: 'GET' });
-    const data = await res.json();
-    document.getElementById('table-head').innerHTML = `<th>ID</th><th>Amount</th><th>Status</th><th>Action</th>`;
-    document.getElementById('table-body').innerHTML = data.map(l => `<tr>
-        <td>#${l.id}</td><td>$${l.amount}</td><td>${l.is_approved ? 'Approved' : 'Pending'}</td>
-        <td>${!l.is_approved && isAdmin ? `<button class="action-btn" onclick="approveLoan(${l.id})">Approve</button>` : 'N/A'}</td>
-    </tr>`).join('');
-}
-
-async function loadInstallments() {
-    const res = await secureFetch(`${baseApi}installments/`, { method: 'GET' });
-    const data = await res.json();
-    document.getElementById('table-head').innerHTML = `<th>Loan ID</th><th>Amount</th><th>Status</th><th>Action</th>`;
-    document.getElementById('table-body').innerHTML = data.map(i => `<tr>
-        <td>#${i.loan}</td><td>$${i.amount}</td><td>${i.is_paid ? 'Paid' : 'Pending'}</td>
-        <td>${!i.is_paid ? `<button class="action-btn" onclick="payInstallment(${i.id})">Pay</button>` : 'Done'}</td>
-    </tr>`).join('');
-}
-
-function switchTab(tab) {
-    document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
-    event.target.classList.add('active');
-    if (tab === 'installments') loadInstallments();
-    else if (tab === 'loans') loadLoans();
-}
-</script>
+<script src="{% static 'js/app.js' %}"></script>
 </body>
 </html>
