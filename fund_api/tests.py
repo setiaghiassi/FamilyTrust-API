@@ -41,7 +41,7 @@ class ServiceTests(TestCase):
             services.approve_loan(loan)
         self.assertFalse(Loan.objects.get(pk=loan.pk).is_approved)
 
-    def test_pay_installment_updates_balance(self):
+    def test_pay_installment_requires_approval(self):
         loan = Loan.objects.create(
             fund=self.fund, user=self.user, amount=Decimal("300.00"), term_months=3
         )
@@ -49,11 +49,21 @@ class ServiceTests(TestCase):
         installment = loan.installments.first()
         balance_before = MemberFund.objects.get(pk=self.fund.pk).balance
 
-        services.pay_installment(installment, self.user)
+        payment = services.pay_installment(installment, self.user)
+        self.fund.refresh_from_db()
+        installment.refresh_from_db()
+
+        self.assertFalse(installment.is_paid)
+        self.assertEqual(installment.status, "PENDING")
+        self.assertEqual(payment.status, "PENDING")
+        self.assertEqual(self.fund.balance, balance_before)
+
+        services.approve_payment(payment.id)
         self.fund.refresh_from_db()
         installment.refresh_from_db()
 
         self.assertTrue(installment.is_paid)
+        self.assertEqual(installment.status, "APPROVED")
         self.assertEqual(self.fund.balance, balance_before + installment.amount)
 
     def test_membership_duplicate_blocked(self):

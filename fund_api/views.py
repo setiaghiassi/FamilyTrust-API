@@ -134,12 +134,50 @@ class InstallmentViewSet(viewsets.ReadOnlyModelViewSet):
     def pay(self, request, pk=None):
         installment = self.get_object()
         try:
-            services.pay_installment(installment, request.user)
+            payment = services.pay_installment(installment, request.user)
         except ValidationError as exc:
             return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
 
         financial_logger.info(
-            "Installment %s paid by user %s, amount %s",
+            "Installment %s payment requested by user %s, amount %s",
+            installment.id,
+            request.user.username,
+            installment.amount,
+        )
+        installment.refresh_from_db()
+        return Response(
+            {
+                "installment": InstallmentSerializer(installment).data,
+                "payment_id": payment.id,
+                "status": payment.status,
+            }
+        )
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
+    def approve(self, request, pk=None):
+        installment = self.get_object()
+        payment = (
+            Transaction.objects.filter(
+                installment=installment,
+                transaction_type="LOAN_PAYMENT",
+                status="PENDING",
+            )
+            .order_by("-timestamp")
+            .first()
+        )
+        if not payment:
+            return Response(
+                {"detail": "No pending payment found for this installment."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            services.approve_payment(payment.id)
+        except ValidationError as exc:
+            return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
+
+        financial_logger.info(
+            "Installment %s payment approved by admin %s, amount %s",
             installment.id,
             request.user.username,
             installment.amount,

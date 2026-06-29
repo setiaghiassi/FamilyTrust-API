@@ -62,11 +62,18 @@ class Loan(models.Model):
 
 
 class Installment(models.Model):
+    STATUS_CHOICES = [
+        ("PENDING", "Pending"),
+        ("APPROVED", "Approved"),
+        ("REJECTED", "Rejected"),
+    ]
+
     loan = models.ForeignKey(Loan, on_delete=models.CASCADE, related_name="installments")
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     due_date = models.DateField()
     is_paid = models.BooleanField(default=False)
     paid_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="PENDING")
 
     def __str__(self):
         return f"Installment #{self.id} for Loan #{self.loan.id}"
@@ -79,11 +86,24 @@ class Transaction(models.Model):
         ("LOAN_PAYMENT", "Installment Payment"),
         ("LOAN_DISBURSEMENT", "Loan Received"),
     ]
+    STATUS_CHOICES = [
+        ("PENDING", "Pending"),
+        ("APPROVED", "Approved"),
+        ("REJECTED", "Rejected"),
+    ]
 
     fund = models.ForeignKey(MemberFund, on_delete=models.CASCADE, related_name="transactions")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True)
+    installment = models.ForeignKey(
+        Installment,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="payment_transactions",
+    )
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     transaction_type = models.CharField(max_length=20, choices=TRANSACTION_TYPES)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="PENDING")
     timestamp = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

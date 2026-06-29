@@ -48,6 +48,7 @@ class TransactionSerializer(serializers.ModelSerializer):
             "user_username",
             "amount",
             "transaction_type",
+            "status",
             "timestamp",
         ]
         read_only_fields = fields
@@ -121,5 +122,5 @@ class InstallmentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Installment
-        fields = ["id", "loan", "loan_user", "amount", "due_date", "is_paid", "paid_at"]
-        read_only_fields = ["paid_at"]
+        fields = ["id", "loan", "loan_user", "amount", "due_date", "is_paid", "paid_at", "status"]
+        read_only_fields = ["paid_at", "status"]

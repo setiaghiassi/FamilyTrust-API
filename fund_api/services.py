@@ -36,6 +36,7 @@ def approve_loan(loan):
         user=loan.user,
         amount=loan.amount,
         transaction_type="LOAN_DISBURSEMENT",
+        status="APPROVED",
     )
     fund.balance = F("balance") - loan.amount
     fund.save(update_fields=["balance"])
@@ -67,23 +68,57 @@ def pay_installment(installment, user):
     if installment.is_paid:
         raise ValidationError({"detail": "Already paid."})
 
+    if installment.payment_transactions.filter(status="PENDING").exists():
+        raise ValidationError({"detail": "Payment already pending approval."})
+
     if installment.loan.user_id != user.id and not user.is_staff:
         raise ValidationError({"detail": "You cannot pay this installment."})
 
-    installment.is_paid = True
-    installment.paid_at = timezone.now()
-    installment.save(update_fields=["is_paid", "paid_at"])
+    installment.status = "PENDING"
+    installment.save(update_fields=["status"])
 
-    fund = MemberFund.objects.select_for_update().get(pk=installment.loan.fund_id)
-    Transaction.objects.create(
-        fund=fund,
+    payment = Transaction.objects.create(
+        fund_id=installment.loan.fund_id,
         user=user,
+        installment=installment,
         amount=installment.amount,
         transaction_type="LOAN_PAYMENT",
+        status="PENDING",
     )
-    fund.balance = F("balance") + installment.amount
+    return payment
+
+
+@transaction.atomic
+def approve_payment(payment_id):
+    payment = (
+        Transaction.objects.select_for_update()
+        .select_related("installment", "installment__loan")
+        .get(pk=payment_id)
+    )
+
+    if payment.status != "PENDING":
+        raise ValidationError({"detail": "Payment is not pending approval."})
+
+    if payment.transaction_type != "LOAN_PAYMENT" or not payment.installment_id:
+        raise ValidationError({"detail": "Invalid payment record."})
+
+    installment = Installment.objects.select_for_update().get(pk=payment.installment_id)
+    if installment.is_paid:
+        raise ValidationError({"detail": "Installment already paid."})
+
+    fund = MemberFund.objects.select_for_update().get(pk=payment.fund_id)
+
+    payment.status = "APPROVED"
+    payment.save(update_fields=["status"])
+
+    installment.is_paid = True
+    installment.paid_at = timezone.now()
+    installment.status = "APPROVED"
+    installment.save(update_fields=["is_paid", "paid_at", "status"])
+
+    fund.balance = F("balance") + payment.amount
     fund.save(update_fields=["balance"])
-    return installment
+    return payment
 
 
 @transaction.atomic
@@ -98,6 +133,7 @@ def record_deposit(fund, user, amount):
         user=user,
         amount=amount,
         transaction_type="DEPOSIT",
+        status="APPROVED",
     )
     fund.balance = F("balance") + amount
     fund.save(update_fields=["balance"])
@@ -137,6 +173,7 @@ def pay_membership(user, fund):
         user=user,
         amount=fee,
         transaction_type="MEMBERSHIP",
+        status="APPROVED",
     )
     fund.balance = F("balance") + fee
     fund.save(update_fields=["balance"])
